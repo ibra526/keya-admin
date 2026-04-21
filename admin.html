@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Keya Admin Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+    margin:0;
+    font-family:Arial;
+    background:linear-gradient(135deg,#001f3f,#003b7a);
+    color:white;
+}
+
+header{
+    text-align:center;
+    padding:20px;
+    font-size:26px;
+    font-weight:bold;
+    background:rgba(0,0,0,0.4);
+}
+
+.container{
+    max-width:1000px;
+    margin:auto;
+    padding:15px;
+}
+
+.user-card{
+    background:rgba(255,255,255,0.12);
+    padding:15px;
+    margin-bottom:15px;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,0.2);
+}
+
+h3{margin:0 0 10px;}
+
+.grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+}
+
+input,select{
+    width:100%;
+    padding:10px;
+    margin:5px 0;
+    border:none;
+    border-radius:6px;
+    outline:none;
+}
+
+button{
+    width:100%;
+    padding:10px;
+    margin-top:10px;
+    border:none;
+    border-radius:8px;
+    background:#00aaff;
+    color:white;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#0077aa;
+}
+
+.small{
+    font-size:12px;
+    opacity:0.8;
+}
+</style>
+
+</head>
+<body>
+
+<header>KEYA ADMIN CONTROL PANEL</header>
+
+<div class="container" id="users"></div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  doc,
+  updateDoc,
+  deleteDoc
+} from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDLJ4AtTCV56CiVPrX58qcf8reV3UbllgA",
+  authDomain: "keya-solutions.firebaseapp.com",
+  projectId: "keya-solutions",
+  storageBucket: "keya-solutions.firebasestorage.app",
+  messagingSenderId: "748281266900",
+  appId: "1:748281266900:web:a16ff2b98c25edc0b9f141"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// LOAD USERS
+async function loadUsers(){
+    const snap = await getDocs(collection(db,"users"));
+    const container = document.getElementById("users");
+    container.innerHTML = "";
+
+    snap.forEach(docSnap=>{
+        const u = docSnap.data();
+        const id = docSnap.id;
+
+        container.innerHTML += `
+        <div class="user-card">
+            <h3>${u.name || "No Name"}</h3>
+            <div class="small">ID: ${id}</div>
+
+            <div class="grid">
+                <div>
+                    <label>Balance</label>
+                    <input id="balance-${id}" value="${u.balance || 0}">
+                </div>
+
+                <div>
+                    <label>Savings</label>
+                    <input id="savings-${id}" value="${u.savings || 0}">
+                </div>
+
+                <div>
+                    <label>Loans</label>
+                    <input id="loans-${id}" value="${u.loans || 0}">
+                </div>
+
+                <div>
+                    <label>Rate %</label>
+                    <input id="rate-${id}" value="${u.rate || 10}">
+                </div>
+            </div>
+
+            <label>Gifts</label>
+            <input id="gifts-${id}" value="${u.gifts || ""}">
+
+            <label>Name</label>
+            <input id="name-${id}" value="${u.name || ""}">
+
+            <label>Phone</label>
+            <input id="phone-${id}" value="${u.phone || ""}">
+
+            <!-- ACTIVE STATUS -->
+            <label>Status</label>
+            <select id="active-${id}">
+                <option value="true" ${u.active !== false ? "selected" : ""}>Active</option>
+                <option value="false" ${u.active === false ? "selected" : ""}>Inactive</option>
+            </select>
+
+            <button onclick="saveUser('${id}')">SAVE CHANGES</button>
+
+            <button onclick="deleteUser('${id}')" style="background:#ff4d4d;">DELETE USER</button>
+
+            <button onclick="loadRequests('${id}')">VIEW REQUESTS</button>
+
+            <div id="req-${id}" class="small"></div>
+
+        </div>
+        `;
+    });
+}
+
+// SAVE USER (YOUR ORIGINAL + ACTIVE ADDED)
+window.saveUser = async function(id){
+
+    const ref = doc(db,"users",id);
+
+    await updateDoc(ref,{
+        balance: Number(document.getElementById("balance-"+id).value),
+        savings: Number(document.getElementById("savings-"+id).value),
+        loans: Number(document.getElementById("loans-"+id).value),
+        rate: Number(document.getElementById("rate-"+id).value),
+        gifts: document.getElementById("gifts-"+id).value,
+        name: document.getElementById("name-"+id).value,
+        phone: document.getElementById("phone-"+id).value,
+        active: document.getElementById("active-"+id).value === "true"
+    });
+
+    alert("User updated successfully!");
+};
+
+// DELETE USER
+window.deleteUser = async function(id){
+    if(confirm("Delete this user permanently?")){
+        await deleteDoc(doc(db,"users",id));
+        alert("User deleted");
+        loadUsers();
+    }
+};
+
+// LOAD REQUESTS
+window.loadRequests = async function(userId){
+
+    const snap = await getDocs(collection(db,"requests"));
+    const box = document.getElementById("req-"+userId);
+    box.innerHTML = "";
+
+    let found = false;
+
+    snap.forEach(d=>{
+        const r = d.data();
+
+        if(r.userId === userId && r.status === "pending"){
+
+            found = true;
+
+            box.innerHTML += `
+            <div style="background:#222;padding:8px;margin-top:5px;border-radius:8px;">
+                <b>${r.type}</b>
+                <button onclick="approveRequest('${d.id}','${userId}','${r.type}')"
+                style="background:#00c853;">
+                    APPROVE
+                </button>
+            </div>`;
+        }
+    });
+
+    if(!found){
+        box.innerHTML = "No pending requests";
+    }
+};
+
+// APPROVE REQUEST
+window.approveRequest = async function(reqId,userId,type){
+
+    const userRef = doc(db,"users",userId);
+    const reqRef = doc(db,"requests",reqId);
+
+    const snap = await getDocs(collection(db,"users"));
+
+    let userData;
+
+    snap.forEach(d=>{
+        if(d.id === userId){
+            userData = d.data();
+        }
+    });
+
+    if(type === "savings"){
+        await updateDoc(userRef,{
+            savings: (userData.savings || 0) + 1000
+        });
+    }
+
+    if(type === "secret_code"){
+        await updateDoc(userRef,{
+            active:true
+        });
+    }
+
+    await updateDoc(reqRef,{
+        status:"approved"
+    });
+
+    alert("Request approved successfully");
+};
+
+loadUsers();
+
+</script>
+
+</body>
+</html>
